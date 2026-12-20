@@ -11,19 +11,20 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f7f4; color: #222; }
-  h1 { font-size: 20px; margin: 0 0 12px; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #E8F0E9; color: #183C32; }
+  h1 { font-size: 20px; margin: 0 0 12px; color: #183C32; }
   .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
   select, input, button { font-size: 14px; padding: 6px 8px; }
-  .card { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  button { background: #286B50; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; }
+  .card { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(24,60,50,.10); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .sensor { border-left: 6px solid #999; padding-left: 8px; }
   .sensor b { font-size: 13px; }
   .sensor .pct { font-size: 26px; font-weight: 700; }
-  .muted { color: #777; font-size: 12px; }
-  #msg { color: #b00020; font-size: 14px; }
+  .muted { color: #5B7068; font-size: 12px; }
+  #msg { color: #B5483B; font-size: 14px; }
   .bat { position: fixed; top: 12px; right: 16px; background: #fff; border-radius: 8px; padding: 8px 10px; box-shadow: 0 1px 4px rgba(0,0,0,.15); min-width: 96px; text-align: center; }
-  .bat .lbl { font-size: 11px; color: #777; }
+  .bat .lbl { font-size: 11px; color: #5B7068; }
   .bat .val { font-size: 20px; font-weight: 700; }
   .bat .barra { height: 6px; background: #e5e5e5; border-radius: 3px; margin-top: 4px; overflow: hidden; }
   .bat .barra div { height: 100%; }
@@ -92,13 +93,13 @@
 </div>
 
 <script>
-const COLORES = ['#1f77b4', '#ff7f0e', '#2ca02c', '#9467bd', '#8c564b'];
+const COLORES = ['#286B50', '#237F91', '#79A98B', '#183C32', '#5B8C7A'];
 let curva, barras, todos = [];
 
 function zonaColor(pct) {
-  if (pct < 40) return '#d62728';
-  if (pct < 70) return '#e6b800';
-  return '#2ca02c';
+  if (pct < 40) return '#B5483B';
+  if (pct < 70) return '#D9A441';
+  return '#286B50';
 }
 
 const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxj6JOAFYvrd0A8mdRdpPFy5qpiaYHe39dlXS3g-WhGTvmqHcVKVcRzFS6gu41yVrxuOQ/exec';
@@ -154,9 +155,9 @@ async function cargar() {
 }
 
 function colorBateria(pct) {
-  if (pct <= 20) return '#d62728';
-  if (pct <= 50) return '#e6b800';
-  return '#2ca02c';
+  if (pct <= 20) return '#B5483B';
+  if (pct <= 50) return '#D9A441';
+  return '#286B50';
 }
 
 // Muestra la batería de la última fila registrada (de cualquier sensor)
@@ -181,7 +182,7 @@ function dibujarMapa(lista) {
   if (!mapa) {
     mapa = L.map('mapa').setView([LAT, LNG], 17);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
-    marcador = L.circleMarker([LAT, LNG], { radius: 16, weight: 2, color: '#222', fillOpacity: 0.9 }).addTo(mapa);
+    marcador = L.circleMarker([LAT, LNG], { radius: 16, weight: 2, color: '#183C32', fillOpacity: 0.9 }).addTo(mapa);
     marcador.bindPopup('');
   }
   const ultimas = ultimaPorSensor(lista);
@@ -189,7 +190,7 @@ function dibujarMapa(lista) {
   const ok = ultimas.filter(f => f.estado === 'OK');
   const prom = ok.length ? ok.reduce((a, f) => a + Number(f.humedad_pct), 0) / ok.length : null;
   const ultima = ultimas.reduce((a, b) => (new Date(b.fecha_hora) > new Date(a.fecha_hora) ? b : a));
-  marcador.setStyle({ fillColor: prom === null ? '#999' : zonaColor(prom) });
+  marcador.setStyle({ fillColor: prom === null ? '#79A98B' : zonaColor(prom) });
   const detalle = ultimas.map(f => f.estado === 'OK'
     ? f.sensor + ': <b>' + Number(f.humedad_pct).toFixed(0) + ' %</b>'
     : f.sensor + ': <b>NC</b>').join('<br>');
@@ -216,8 +217,8 @@ function dibujar() {
   const ultimasReales = ultimaPorSensor(filasTodas);
   document.getElementById('actuales').innerHTML = ultimasReales.map(f => {
     if (f.estado !== 'OK') {
-      return `<div class="sensor" style="border-color:#f0a500"><b>${f.sensor} · pin ${f.pin}</b>
-              <div class="pct" style="color:#f0a500">NC</div>
+      return `<div class="sensor" style="border-color:#8A9A93"><b>${f.sensor} · pin ${f.pin}</b>
+              <div class="pct" style="color:#8A9A93">NC</div>
               <div class="muted">No conectado · ${fechaLocal(f.fecha_hora)}</div></div>`;
     }
     const c = zonaColor(f.humedad_pct);
