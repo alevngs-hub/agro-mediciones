@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AGRO · Mediciones de humedad</title>
+<title>AGRO · Humedad del suelo</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f7f4; color: #222; }
   h1 { font-size: 20px; margin: 0 0 12px; }
@@ -22,12 +24,21 @@
   .bat .val { font-size: 20px; font-weight: 700; }
   .bat .barra { height: 6px; background: #e5e5e5; border-radius: 3px; margin-top: 4px; overflow: hidden; }
   .bat .barra div { height: 100%; }
+  @media (max-width: 640px) {
+    body { padding: 10px; }
+    .bat { position: static; margin: 0 0 12px auto; width: fit-content; }
+    h1 { font-size: 17px; }
+    .sensor .pct { font-size: 22px; }
+    .bar { gap: 6px; }
+    select, input, button { font-size: 16px; }
+  }
 </style>
 </head>
 <body>
 <div class="bat" id="bateria"><div class="lbl">Batería</div><div class="val">--</div><div class="barra"><div></div></div></div>
 <h1>Humedad del suelo · cliente1 / fundo1 / predio1 / bloque1</h1>
 
+<p class="muted" style="margin:-6px 0 12px">Índice calibrado: 0 = suelo seco, 100 = suelo saturado.</p>
 <div class="bar">
   <label>Sensor
     <select id="sel-sensor"><option value="">Todos</option></select>
@@ -38,6 +49,11 @@
   <span class="muted" id="estado"></span>
 </div>
 <div id="msg"></div>
+
+<div class="card">
+  <b>Ubicación del bloque</b>
+  <div id="mapa" style="height:260px;margin-top:10px;border-radius:6px"></div>
+</div>
 
 <div class="card">
   <b>Valor actual por sensor</b>
@@ -136,6 +152,31 @@ function dibujarBateria(lista) {
   el.title = 'Última lectura: ' + fechaLocal(ultima.fecha_hora);
 }
 
+const LAT = -35.456806, LNG = -71.675616;
+let mapa, marcador;
+
+// Un marcador para el bloque: color según el promedio de sensores válidos; popup con los 4 sensores
+function dibujarMapa(lista) {
+  if (!mapa) {
+    mapa = L.map('mapa').setView([LAT, LNG], 17);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+    marcador = L.circleMarker([LAT, LNG], { radius: 16, weight: 2, color: '#222', fillOpacity: 0.9 }).addTo(mapa);
+    marcador.bindPopup('');
+  }
+  const ultimas = ultimaPorSensor(lista);
+  if (!ultimas.length) return;
+  const ok = ultimas.filter(f => f.estado === 'OK');
+  const prom = ok.length ? ok.reduce((a, f) => a + Number(f.humedad_pct), 0) / ok.length : null;
+  const ultima = ultimas.reduce((a, b) => (new Date(b.fecha_hora) > new Date(a.fecha_hora) ? b : a));
+  marcador.setStyle({ fillColor: prom === null ? '#999' : zonaColor(prom) });
+  const detalle = ultimas.map(f => f.estado === 'OK'
+    ? f.sensor + ': <b>' + Number(f.humedad_pct).toFixed(0) + ' %</b>'
+    : f.sensor + ': <b>NC</b>').join('<br>');
+  marcador.setPopupContent('<b>Bloque 1</b><br>' + detalle +
+    '<br>Promedio: <b>' + (prom === null ? '--' : prom.toFixed(0) + ' %') + '</b>' +
+    '<br><span class="muted">Actualizado: ' + fechaLocal(ultima.fecha_hora) + '</span>');
+}
+
 function llenarSensores() {
   const sel = document.getElementById('sel-sensor');
   const actual = sel.value;
@@ -146,6 +187,7 @@ function llenarSensores() {
 
 function dibujar() {
   dibujarBateria(todos);
+  dibujarMapa(todos);
   const filasTodas = filtrarFilas(todos);
   const filasOK = filasTodas.filter(f => f.estado === 'OK');
 
