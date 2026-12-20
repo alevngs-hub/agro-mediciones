@@ -70,6 +70,24 @@
   <canvas id="barras" height="90"></canvas>
 </div>
 
+<div class="card">
+  <b>Observaciones (datos del 16/12 al 19/12)</b>
+  <ol style="font-size:14px;line-height:1.5;padding-left:18px;margin:8px 0 0">
+    <li><b>Cobertura.</b> Cerca de tres cuartos de las lecturas son válidas. S1 y S2 perdieron la mayor parte de sus datos entre el 16/12 y el 17/12; S3 y S4 casi no tuvieron fallas. Entre el 17/12 a las 20:10 y el 19/12 a las 19:49 no hay registros.</li>
+    <li><b>Saturación a 100 %.</b> S1 llegó por primera vez el 17/12 a las 04:18 y se mantuvo en 100 % hasta las 13:05. S2 llegó el mismo día a las 04:18 y se mantuvo hasta las 12:51. S3 llegó el 16/12 a las 17:57 y volvió a 100 % el 19/12 a las 21:28. S4 nunca llegó a 100 %: su máximo fue 89 % el 19/12 a las 21:24 y su mínimo, 22 % el 17/12 a las 03:57.</li>
+    <li><b>Lecturas de 0 % en S1 y S2.</b> El sensor debería interpretar 0 % como suelo seco. S1 marca 0 % desde el 17/12 a las 08:33, y S2 lo marca el 19/12 entre las 19:49 y las 20:06, mientras S3 y S4 siguen mostrando humedad variable. Si el sensor está en aire o con mal contacto, ese 0 % es falso. Hipótesis a verificar en terreno: posición y contacto de S1 y S2.</li>
+    <li><b>S4 no tiene lecturas de 0 %.</b> Los datos no justifican revisar su instalación por ese motivo. Sus fallas fueron intermitentes y se concentraron el 16/12.</li>
+    <li><b>S3 subió de 74 % a 89 % en unos 12 minutos el 19/12.</b> El sensor debería interpretarlo como un cambio real de humedad, por riego o lluvia, pero los datos no permiten confirmar la causa.</li>
+    <li><b>Batería.</b> Bajó de 85 % en la primera lectura a 67–69 % al cierre de los datos. Con cuatro días no alcanza para estimar autonomía.</li>
+    <li><b>El 0 % oculta lecturas dudosas.</b> El sensor debería interpretar cualquier señal más seca que el punto de suelo seco como 0 %. Así, una lectura de sensor desconectado o en aire se ve igual que un suelo muy seco, y no se puede distinguir una de otra.</li>
+    <li><b>Zonas de humedad.</b> S4 es el sensor más seco: la mayor parte del tiempo está en zona roja o amarilla. S2 y S3 pasan más tiempo en zona verde.</li>
+    <li><b>Alerta de humedad baja (menos de 15 %).</b> Se dispararía casi solo con S1, y en gran parte con las lecturas de 0 % dudosas. Antes de confiar en esa alerta conviene resolver el problema de S1.</li>
+    <li><b>Alerta de humedad alta (más de 70 %, propuesta).</b> Saltaría con frecuencia en S2 y S3, porque ambos están habitualmente sobre ese nivel. Con ese umbral la alerta mide su humedad normal, no un evento.</li>
+    <li><b>Sin datos (más de 15 min).</b> Hubo tres cortes en los cuatro sensores: el 16/12, el tramo del 17/12 al 19/12 con el equipo apagado y un corte breve el 19/12 por la tarde. La alerta de sin datos los habría detectado los tres.</li>
+  </ol>
+  <div class="muted" style="margin-top:8px;font-size:12px">Observaciones escritas sobre los datos exportados el 19/12 a las 21:42. No se actualizan solas.</div>
+</div>
+
 <script>
 const COLORES = ['#1f77b4', '#ff7f0e', '#2ca02c', '#9467bd', '#8c564b'];
 let curva, barras, todos = [];
