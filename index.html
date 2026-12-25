@@ -29,6 +29,9 @@
   .bat .val { font-size: 20px; font-weight: 700; }
   .bat .barra { height: 6px; background: #e5e5e5; border-radius: 3px; margin-top: 4px; overflow: hidden; }
   .bat .barra div { height: 100%; }
+  table.tabla { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.tabla th, table.tabla td { border-bottom: 1px solid #eee; padding: 5px 6px; text-align: right; }
+  table.tabla th:first-child, table.tabla td:first-child { text-align: left; }
   @media (max-width: 640px) {
     body { padding: 10px; }
     .bat { position: static; margin: 0 0 12px auto; width: fit-content; }
@@ -73,6 +76,27 @@
 <div class="card">
   <b>Última lectura por sensor (%)</b>
   <canvas id="barras" height="90"></canvas>
+</div>
+
+<div class="card">
+  <b>Resumen</b>
+  <div class="grid" id="kpis" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <b>Tiempo en cada zona</b>
+  <div class="muted" style="margin-top:6px">Rojo: menos de 40 % · Amarillo: 40 a 69 % · Verde: 70 % o más</div>
+  <div id="zonas" style="margin-top:8px"></div>
+</div>
+
+<div class="card">
+  <b>Promedio diario por sensor (%)</b>
+  <div style="overflow:auto;margin-top:8px"><table class="tabla" id="tabla"></table></div>
+</div>
+
+<div class="card">
+  <b>Cortes de registro (más de 15 min sin datos)</b>
+  <div id="cortes" class="muted" style="margin-top:6px"></div>
 </div>
 
 <div class="card">
@@ -200,6 +224,7 @@ function dibujar() {
   dibujarBateria(todos);
   dibujarMapa(todos);
   generarObservaciones(todos);
+  dibujarResumen(filtrarFilas(todos));
   const filasTodas = filtrarFilas(todos);
   const filasOK = filasTodas.filter(f => f.estado === 'OK');
 
@@ -360,6 +385,69 @@ function generarObservaciones(lista) {
     li.textContent = t.replace(/\.\.$/, '.');
     cont.appendChild(li);
   });
+}
+
+function dibujarResumen(lista) {
+  const filas = lista.map(f => ({
+    t: new Date(f.fecha_hora),
+    sensor: String(f.sensor),
+    hum: num(f.humedad_pct),
+    bat: num(f.bateria_pct),
+    ok: String(f.estado).trim() === 'OK'
+  })).filter(f => !isNaN(f.t)).sort((a, b) => a.t - b.t);
+  const validas = filas.filter(f => f.ok && !isNaN(f.hum));
+  const nc = filas.filter(f => !f.ok).length;
+  const prom = validas.length ? validas.reduce((a, b) => a + b.hum, 0) / validas.length : NaN;
+  const ult = filas.length ? filas[filas.length - 1] : null;
+
+  const cajas = [
+    ['Humedad promedio', isNaN(prom) ? '--' : Math.round(prom) + ' %', 'lecturas válidas'],
+    ['Lecturas válidas', validas.length, filas.length ? Math.round(validas.length * 100 / filas.length) + ' % del total' : ''],
+    ['Lecturas NC', nc, filas.length ? Math.round(nc * 100 / filas.length) + ' % del total' : ''],
+    ['Última lectura', ult ? fechaLocal(ult.t) : '--', 'hora local'],
+    ['Batería (última)', ult && !isNaN(ult.bat) ? ult.bat + ' %' : '--', '']
+  ];
+  document.getElementById('kpis').innerHTML = cajas.map(c =>
+    `<div class="sensor" style="border-color:#79A98B"><b>${c[0]}</b><div class="pct">${c[1]}</div><div class="muted">${c[2]}</div></div>`
+  ).join('');
+
+  const sensores = [...new Set(validas.map(f => f.sensor))].sort();
+  document.getElementById('zonas').innerHTML = sensores.length ? sensores.map(s => {
+    const L = validas.filter(f => f.sensor === s);
+    const seg = (fn, c) => {
+      const p = L.filter(fn).length * 100 / L.length;
+      return `<div title="${p.toFixed(0)} %" style="width:${p}%;background:${c};height:100%"></div>`;
+    };
+    return `<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><div style="width:44px;font-size:13px">${s}</div>` +
+      `<div style="flex:1;height:22px;background:#eee;border-radius:3px;overflow:hidden;display:flex">` +
+      seg(f => f.hum < 40, '#B5483B') + seg(f => f.hum >= 40 && f.hum < 70, '#D9A441') + seg(f => f.hum >= 70, '#286B50') +
+      `</div><div class="muted" style="width:70px">${L.length} lect.</div></div>`;
+  }).join('') : '<span class="muted">Sin lecturas válidas en este rango</span>';
+
+  const dias = {};
+  validas.forEach(f => {
+    const k = f.t.getFullYear() + '-' + String(f.t.getMonth() + 1).padStart(2, '0') + '-' + String(f.t.getDate()).padStart(2, '0');
+    dias[k] = dias[k] || {};
+    dias[k][f.sensor] = dias[k][f.sensor] || [];
+    dias[k][f.sensor].push(f.hum);
+  });
+  const cabecera = '<tr><th>Día</th>' + sensores.map(s => `<th>${s}</th>`).join('') + '</tr>';
+  const cuerpo = Object.keys(dias).sort().map(k => {
+    const p = k.split('-');
+    return '<tr><td>' + p[2] + '/' + p[1] + '</td>' + sensores.map(s => {
+      const v = dias[k][s];
+      return '<td>' + (v && v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) + ' %' : '—') + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+  document.getElementById('tabla').innerHTML = '<thead>' + cabecera + '</thead><tbody>' + cuerpo + '</tbody>';
+
+  const tiempos = [...new Set(filas.map(f => f.t.getTime()))].sort((a, b) => a - b);
+  const cortes = [];
+  for (let i = 1; i < tiempos.length; i++) {
+    const min = (tiempos[i] - tiempos[i - 1]) / 60000;
+    if (min > 15) cortes.push(fechaLocal(new Date(tiempos[i - 1])) + ' a ' + fechaLocal(new Date(tiempos[i])) + ' (' + Math.round(min) + ' min)');
+  }
+  document.getElementById('cortes').innerHTML = cortes.length ? cortes.join('<br>') : 'Sin cortes en este rango';
 }
 </script>
 </body>
