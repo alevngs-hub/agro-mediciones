@@ -76,21 +76,9 @@
 </div>
 
 <div class="card">
-  <b>Observaciones (datos del 16/12 al 19/12)</b>
-  <ol style="font-size:14px;line-height:1.5;padding-left:18px;margin:8px 0 0">
-    <li><b>Cobertura.</b> Cerca de tres cuartos de las lecturas son válidas. S1 y S2 perdieron la mayor parte de sus datos entre el 16/12 y el 17/12; S3 y S4 casi no tuvieron fallas. Entre el 17/12 a las 20:10 y el 19/12 a las 19:49 no hay registros.</li>
-    <li><b>Saturación a 100 %.</b> S1 llegó por primera vez el 17/12 a las 04:18 y se mantuvo en 100 % hasta las 13:05. S2 llegó el mismo día a las 04:18 y se mantuvo hasta las 12:51. S3 llegó el 16/12 a las 17:57 y volvió a 100 % el 19/12 a las 21:28. S4 nunca llegó a 100 %: su máximo fue 89 % el 19/12 a las 21:24 y su mínimo, 22 % el 17/12 a las 03:57.</li>
-    <li><b>Lecturas de 0 % en S1 y S2.</b> El sensor debería interpretar 0 % como suelo seco. S1 marca 0 % desde el 17/12 a las 08:33, y S2 lo marca el 19/12 entre las 19:49 y las 20:06, mientras S3 y S4 siguen mostrando humedad variable. Si el sensor está en aire o con mal contacto, ese 0 % es falso. Hipótesis a verificar en terreno: posición y contacto de S1 y S2.</li>
-    <li><b>S4 no tiene lecturas de 0 %.</b> Los datos no justifican revisar su instalación por ese motivo. Sus fallas fueron intermitentes y se concentraron el 16/12.</li>
-    <li><b>S3 subió de 74 % a 89 % en unos 12 minutos el 19/12.</b> El sensor debería interpretarlo como un cambio real de humedad, por riego o lluvia, pero los datos no permiten confirmar la causa.</li>
-    <li><b>Batería.</b> Bajó de 85 % en la primera lectura a 67–69 % al cierre de los datos. Con cuatro días no alcanza para estimar autonomía.</li>
-    <li><b>El 0 % oculta lecturas dudosas.</b> El sensor debería interpretar cualquier señal más seca que el punto de suelo seco como 0 %. Así, una lectura de sensor desconectado o en aire se ve igual que un suelo muy seco, y no se puede distinguir una de otra.</li>
-    <li><b>Zonas de humedad.</b> S4 es el sensor más seco: la mayor parte del tiempo está en zona roja o amarilla. S2 y S3 pasan más tiempo en zona verde.</li>
-    <li><b>Alerta de humedad baja (menos de 15 %).</b> Se dispararía casi solo con S1, y en gran parte con las lecturas de 0 % dudosas. Antes de confiar en esa alerta conviene resolver el problema de S1.</li>
-    <li><b>Alerta de humedad alta (más de 70 %, propuesta).</b> Saltaría con frecuencia en S2 y S3, porque ambos están habitualmente sobre ese nivel. Con ese umbral la alerta mide su humedad normal, no un evento.</li>
-    <li><b>Sin datos (más de 15 min).</b> Hubo tres cortes en los cuatro sensores: el 16/12, el tramo del 17/12 al 19/12 con el equipo apagado y un corte breve el 19/12 por la tarde. La alerta de sin datos los habría detectado los tres.</li>
-  </ol>
-  <div class="muted" style="margin-top:8px;font-size:12px">Observaciones escritas sobre los datos exportados el 19/12 a las 21:42. No se actualizan solas.</div>
+  <b>Observaciones automáticas</b>
+  <ol id="obs" style="font-size:14px;line-height:1.5;padding-left:18px;margin:8px 0 0"></ol>
+  <div class="muted" style="margin-top:8px;font-size:12px">Se calculan a partir de todas las lecturas cargadas en cada visita.</div>
 </div>
 
 <script>
@@ -211,6 +199,7 @@ function llenarSensores() {
 function dibujar() {
   dibujarBateria(todos);
   dibujarMapa(todos);
+  generarObservaciones(todos);
   const filasTodas = filtrarFilas(todos);
   const filasOK = filasTodas.filter(f => f.estado === 'OK');
 
@@ -270,6 +259,108 @@ document.getElementById('hasta').onchange = () => dibujar();
 cargar();
 // Recarga automática cada 60 s (solo si el token ya fue ingresado)
 setInterval(cargar, 60000);
+
+function num(v) {
+  if (v === null || v === undefined || v === '') return NaN;
+  return Number(String(v).replace(',', '.'));
+}
+
+function generarObservaciones(lista) {
+  const cont = document.getElementById('obs');
+  if (!cont) return;
+  const filas = lista.map(f => ({
+    t: new Date(f.fecha_hora),
+    sensor: String(f.sensor),
+    hum: num(f.humedad_pct),
+    bat: num(f.bateria_pct),
+    ok: String(f.estado).trim() === 'OK'
+  })).filter(f => !isNaN(f.t)).sort((a, b) => a.t - b.t);
+
+  const frases = [];
+  if (!filas.length) {
+    frases.push('Sin datos todavía.');
+  } else {
+    const fmt = d => fechaLocal(d);
+    const sensores = [...new Set(filas.map(f => f.sensor))].sort();
+    const validas = filas.filter(f => f.ok);
+
+    frases.push('Cobertura: ' + Math.round(validas.length * 100 / filas.length) + ' % de las lecturas son válidas.');
+    sensores.forEach(s => {
+      const L = filas.filter(f => f.sensor === s);
+      const buenas = L.filter(f => f.ok).length;
+      if (buenas < L.length / 2) frases.push(s + ' tiene más de la mitad de sus lecturas sin conexión; conviene revisar su conexión.');
+    });
+
+    const tiempos = [...new Set(filas.map(f => f.t.getTime()))].sort((a, b) => a - b);
+    for (let i = 1; i < tiempos.length; i++) {
+      const min = (tiempos[i] - tiempos[i - 1]) / 60000;
+      if (min > 15) {
+        const dur = min >= 60 ? Math.round(min / 60) + ' h' : Math.round(min) + ' min';
+        frases.push('Sin registros entre el ' + fmt(new Date(tiempos[i - 1])) + ' y el ' + fmt(new Date(tiempos[i])) + ' (' + dur + ').');
+      }
+    }
+
+    sensores.forEach(s => {
+      const L = validas.filter(f => f.sensor === s && !isNaN(f.hum));
+      if (!L.length) return;
+      const llegaron = L.filter(f => f.hum >= 100);
+      if (llegaron.length) {
+        frases.push(s + ' llegó a 100 % por primera vez el ' + fmt(llegaron[0].t) + '; su último registro en 100 % fue el ' + fmt(llegaron[llegaron.length - 1].t) + '.');
+      } else {
+        const max = L.reduce((a, b) => (b.hum > a.hum ? b : a));
+        frases.push(s + ' no llegó a 100 %; su máximo fue ' + Math.round(max.hum) + ' % el ' + fmt(max.t) + '.');
+      }
+    });
+
+    sensores.forEach(s => {
+      const Z = validas.filter(f => f.sensor === s && f.hum <= 0);
+      if (Z.length) {
+        frases.push(s + ' registra 0 % desde el ' + fmt(Z[0].t) + '. El sensor debería interpretar 0 % como suelo seco; si está en aire o con mal contacto, ese valor es falso. Conviene revisar su posición y contacto en terreno.');
+      }
+    });
+
+    let masSeco = null, masHumedo = null;
+    sensores.forEach(s => {
+      const L = validas.filter(f => f.sensor === s && !isNaN(f.hum));
+      if (!L.length) return;
+      const seco = Math.round(L.filter(f => f.hum < 40).length * 100 / L.length);
+      const humedo = Math.round(L.filter(f => f.hum >= 70).length * 100 / L.length);
+      frases.push(s + ' estuvo ' + seco + ' % del tiempo en zona seca (menos de 40 %) y ' + humedo + ' % en zona húmeda (70 % o más).');
+      if (!masSeco || seco > masSeco.v) masSeco = { s: s, v: seco };
+      if (!masHumedo || humedo > masHumedo.v) masHumedo = { s: s, v: humedo };
+    });
+    if (masSeco && masSeco.v > 0) frases.push(masSeco.s + ' es el sensor que más tiempo estuvo seco.');
+    if (masHumedo && masHumedo.v > 0) frases.push(masHumedo.s + ' es el sensor que más tiempo estuvo húmedo.');
+
+    sensores.forEach(s => {
+      const L = validas.filter(f => f.sensor === s && !isNaN(f.hum));
+      let mejor = null, j = 0;
+      for (let i = 0; i < L.length; i++) {
+        while (j < i && (L[i].t - L[j].t) > 15 * 60000) j++;
+        const delta = L[i].hum - L[j].hum;
+        if (!mejor || Math.abs(delta) > Math.abs(mejor.delta)) mejor = { delta: delta, desde: L[j].t, hasta: L[i].t };
+      }
+      if (mejor && Math.abs(mejor.delta) >= 10) {
+        frases.push(s + ' ' + (mejor.delta > 0 ? 'subió' : 'bajó') + ' ' + Math.round(Math.abs(mejor.delta)) + ' puntos entre el ' + fmt(mejor.desde) + ' y el ' + fmt(mejor.hasta) + '. El sensor debería interpretarlo como un cambio real de humedad (riego o lluvia), pero los datos no permiten confirmar la causa.');
+      }
+    });
+
+    const bat = filas.filter(f => !isNaN(f.bat));
+    if (bat.length) {
+      const ult = bat[bat.length - 1];
+      frases.push('Batería: último valor ' + Math.round(ult.bat) + ' % (' + fmt(ult.t) + ').');
+      if (ult.bat <= 10) frases.push('Batería crítica: conviene cargar o revisar el equipo de inmediato.');
+      else if (ult.bat <= 30) frases.push('Batería baja: conviene cargar el equipo pronto.');
+    }
+  }
+
+  cont.innerHTML = '';
+  frases.forEach(t => {
+    const li = document.createElement('li');
+    li.textContent = t.replace(/\.\.$/, '.');
+    cont.appendChild(li);
+  });
+}
 </script>
 </body>
 </html>
